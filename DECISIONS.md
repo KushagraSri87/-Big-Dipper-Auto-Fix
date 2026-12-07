@@ -8,3 +8,4 @@
 - The agent works on a temp copy of the repo, so original benchmarks are never modified.
 - Patch paths are validated to stay inside the work folder.
 - Model is openai/gpt-oss-120b on Groq, with whole-file replacement instead of diffs.
+- Test files are passed to the model as read-only context, because without them it had to guess expected values (for example "Guest" in bug-04).

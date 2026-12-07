@@ -31,7 +31,13 @@ async function runAgent({ repoPath, bugDescription, filePaths }) {
       content: fs.readFileSync(path.join(workDir, p), "utf8"),
     }));
 
-    const patch = await generatePatch({ bugDescription, files, testOutput });
+    // Tests are shown to the model as read-only context
+    const testFiles = fs
+      .readdirSync(workDir)
+      .filter((f) => f.endsWith(".test.js"))
+      .map((f) => ({ path: f, content: fs.readFileSync(path.join(workDir, f), "utf8") }));
+
+    const patch = await generatePatch({ bugDescription, files, testFiles, testOutput });
 
     // Safety: the model may only write inside the work folder
     const target = path.resolve(workDir, patch.path);

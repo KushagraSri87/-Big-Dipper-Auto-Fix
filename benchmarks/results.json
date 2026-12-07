@@ -1,38 +1,44 @@
 [
   {
     "bug": "bug-01-empty-cart",
-    "fixed": true,
-    "attempts": 1,
-    "seconds": 7
+    "fixed": "3/3",
+    "firstTry": 3,
+    "failed": 0,
+    "errors": 0
   },
   {
     "bug": "bug-02-off-by-one",
-    "fixed": true,
-    "attempts": 2,
-    "seconds": 6
+    "fixed": "3/3",
+    "firstTry": 0,
+    "failed": 0,
+    "errors": 0
   },
   {
     "bug": "bug-03-sort-order",
-    "fixed": true,
-    "attempts": 2,
-    "seconds": 7
+    "fixed": "3/3",
+    "firstTry": 0,
+    "failed": 0,
+    "errors": 0
   },
   {
     "bug": "bug-04-null-check",
-    "fixed": false,
-    "attempts": 3,
-    "seconds": 7
+    "fixed": "3/3",
+    "firstTry": 0,
+    "failed": 0,
+    "errors": 0
   },
   {
     "bug": "bug-05-wrong-condition",
-    "fixed": true,
-    "attempts": 2,
-    "seconds": 6
+    "fixed": "3/3",
+    "firstTry": 0,
+    "failed": 0,
+    "errors": 0
   },
   {
     "bug": "bug-06-dropped-chunk",
-    "fixed": true,
-    "attempts": 2,
-    "seconds": 6
+    "fixed": "3/3",
+    "firstTry": 0,
+    "failed": 0,
+    "errors": 0
   }
 ]
