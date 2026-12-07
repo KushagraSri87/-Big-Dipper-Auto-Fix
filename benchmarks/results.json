@@ -9,35 +9,35 @@
   {
     "bug": "bug-02-off-by-one",
     "fixed": "3/3",
-    "firstTry": 0,
+    "firstTry": 3,
     "failed": 0,
     "errors": 0
   },
   {
     "bug": "bug-03-sort-order",
     "fixed": "3/3",
-    "firstTry": 0,
+    "firstTry": 3,
     "failed": 0,
     "errors": 0
   },
   {
     "bug": "bug-04-null-check",
     "fixed": "3/3",
-    "firstTry": 0,
+    "firstTry": 3,
     "failed": 0,
     "errors": 0
   },
   {
     "bug": "bug-05-wrong-condition",
     "fixed": "3/3",
-    "firstTry": 0,
+    "firstTry": 3,
     "failed": 0,
     "errors": 0
   },
   {
     "bug": "bug-06-dropped-chunk",
     "fixed": "3/3",
-    "firstTry": 0,
+    "firstTry": 3,
     "failed": 0,
     "errors": 0
   }

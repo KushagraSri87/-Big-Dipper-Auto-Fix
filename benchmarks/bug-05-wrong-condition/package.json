@@ -1,0 +1,7 @@
+{
+  "name": "bug-05-wrong-condition",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "jest"
+  }
+}

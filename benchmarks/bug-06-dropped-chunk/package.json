@@ -1,0 +1,7 @@
+{
+  "name": "bug-06-dropped-chunk",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "jest"
+  }
+}

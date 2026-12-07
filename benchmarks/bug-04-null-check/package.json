@@ -1,0 +1,7 @@
+{
+  "name": "bug-04-null-check",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "jest"
+  }
+}

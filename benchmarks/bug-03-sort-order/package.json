@@ -1,0 +1,7 @@
+{
+  "name": "bug-03-sort-order",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "jest"
+  }
+}

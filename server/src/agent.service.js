@@ -19,6 +19,7 @@ function copyRepo(src) {
 async function runAgent({ repoPath, bugDescription, filePaths }) {
   const workDir = copyRepo(repoPath);
   const attempts = [];
+  const allowed = filePaths.map((p) => path.normalize(p));
 
   let result = await runTests(workDir);
   if (result.passed) return { success: true, attempts, workDir, note: "tests already pass" };
@@ -39,11 +40,21 @@ async function runAgent({ repoPath, bugDescription, filePaths }) {
 
     const patch = await generatePatch({ bugDescription, files, testFiles, testOutput });
 
-    // Safety: the model may only write inside the work folder
+    // Safety 1: the model may only write inside the work folder
     const target = path.resolve(workDir, patch.path);
     if (!target.startsWith(path.resolve(workDir) + path.sep)) {
       throw new Error(`Unsafe patch path: ${patch.path}`);
     }
+
+    // Safety 2: the model may only edit the files we selected
+    if (!allowed.includes(path.normalize(patch.path))) {
+      const msg = `Rejected: you may only edit ${filePaths.join(", ")}, but you tried to edit ${patch.path}.`;
+      attempts.push({ attempt: i, patch, passed: false, output: msg });
+      console.log(`Attempt ${i}: rejected (tried to edit ${patch.path}) ❌`);
+      testOutput = msg;
+      continue;
+    }
+
     fs.writeFileSync(target, patch.content);
 
     result = await runTests(workDir);

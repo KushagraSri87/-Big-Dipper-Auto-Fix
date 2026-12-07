@@ -8,13 +8,11 @@ if (!repoPath || !bugDescription || !files) {
 }
 
 runAgent({ repoPath, bugDescription, filePaths: files.split(",") }).then((r) => {
-  if (!r.success) {
-    for (const a of r.attempts) {
-      console.log(`\n--- Attempt ${a.attempt}: patch for ${a.patch.path} ---`);
-      console.log(a.patch.content);
-      console.log(`--- Attempt ${a.attempt}: test output ---`);
-      console.log(a.output);
-    }
+  for (const a of r.attempts) {
+    console.log(`\n--- Attempt ${a.attempt}: patch for ${a.patch.path} ---`);
+    console.log(a.patch.content);
+    console.log(`--- Attempt ${a.attempt}: test output ---`);
+    console.log(a.output);
   }
   console.log(r.success ? "\nResult: FIXED" : "\nResult: NOT FIXED");
   console.log("Fixed copy is in:", r.workDir);
