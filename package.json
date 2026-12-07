@@ -1,0 +1,24 @@
+{
+  "name": "big-dipper-auto-fix",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KushagraSri87/-Big-Dipper-Auto-Fix.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/KushagraSri87/-Big-Dipper-Auto-Fix/issues"
+  },
+  "homepage": "https://github.com/KushagraSri87/-Big-Dipper-Auto-Fix#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10"
+  }
+}
