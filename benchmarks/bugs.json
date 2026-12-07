@@ -1,0 +1,32 @@
+[
+  {
+    "id": "bug-01-empty-cart",
+    "file": "cart.js",
+    "description": "calculateDiscount crashes for an empty cart"
+  },
+  {
+    "id": "bug-02-off-by-one",
+    "file": "range.js",
+    "description": "sumRange(start, end) should include the end value but it does not"
+  },
+  {
+    "id": "bug-03-sort-order",
+    "file": "sort.js",
+    "description": "sortByPrice returns the cheapest items last, but it should sort cheapest first"
+  },
+  {
+    "id": "bug-04-null-check",
+    "file": "user.js",
+    "description": "getDisplayName crashes when the user has no profile or the user is null"
+  },
+  {
+    "id": "bug-05-wrong-condition",
+    "file": "leap.js",
+    "description": "isLeapYear gives the wrong answer for some century years"
+  },
+  {
+    "id": "bug-06-dropped-chunk",
+    "file": "chunk.js",
+    "description": "chunk() loses the last items when the array length is not a multiple of size"
+  }
+]
