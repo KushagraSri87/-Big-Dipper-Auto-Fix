@@ -5,3 +5,6 @@
 - Patches are whole-file replacements, not diffs, for reliability.
 - Every test run happens inside Docker with no network access.
 - Jest is baked into the sandbox image so tests run with --network none.
+- The agent works on a temp copy of the repo, so original benchmarks are never modified.
+- Patch paths are validated to stay inside the work folder.
+- Model is openai/gpt-oss-120b on Groq, with whole-file replacement instead of diffs.
