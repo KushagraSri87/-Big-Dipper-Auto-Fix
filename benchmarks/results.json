@@ -40,5 +40,33 @@
     "firstTry": 3,
     "failed": 0,
     "errors": 0
+  },
+  {
+    "bug": "bug-07-word-count",
+    "fixed": "3/3",
+    "firstTry": 3,
+    "failed": 0,
+    "errors": 0
+  },
+  {
+    "bug": "bug-08-merge-intervals",
+    "fixed": "3/3",
+    "firstTry": 3,
+    "failed": 0,
+    "errors": 0
+  },
+  {
+    "bug": "bug-09-lru-cache",
+    "fixed": "3/3",
+    "firstTry": 3,
+    "failed": 0,
+    "errors": 0
+  },
+  {
+    "bug": "bug-10-retry",
+    "fixed": "3/3",
+    "firstTry": 3,
+    "failed": 0,
+    "errors": 0
   }
 ]

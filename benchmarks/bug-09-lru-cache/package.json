@@ -1,0 +1,7 @@
+{
+  "name": "bug-09-lru-cache",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "jest"
+  }
+}

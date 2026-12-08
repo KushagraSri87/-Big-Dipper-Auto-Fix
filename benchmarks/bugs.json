@@ -28,5 +28,25 @@
     "id": "bug-06-dropped-chunk",
     "file": "chunk.js",
     "description": "chunk() loses the last items when the array length is not a multiple of size"
+  },
+  {
+    "id": "bug-07-word-count",
+    "file": "words.js",
+    "description": "countWords gives wrong counts for empty strings and for text with extra spaces"
+  },
+  {
+    "id": "bug-08-merge-intervals",
+    "file": "intervals.js",
+    "description": "mergeIntervals returns wrong results for some inputs"
+  },
+  {
+    "id": "bug-09-lru-cache",
+    "file": "lru.js",
+    "description": "LRUCache evicts the wrong entry in some situations"
+  },
+  {
+    "id": "bug-10-retry",
+    "file": "retry.js",
+    "description": "retry does not call the function as many times as requested"
   }
 ]
