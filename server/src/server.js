@@ -1,17 +1,22 @@
+require("dotenv").config();
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const fs = require("fs");
+const mongoose = require("mongoose");
 const { createTwoFilesPatch } = require("diff");
 const { runAgent } = require("./agent.service");
 const { createTask, setState, getTask, listTasks } = require("./task.store");
+const Task = require("./task.model");
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 // Create a task and start the agent in the background
-app.post("/api/tasks", (req, res) => {
+app.post("/api/tasks", async (req, res) => {
   const { title, description, benchmark, file } = req.body || {};
 
   if (!title || title.length > 100) {
@@ -30,7 +35,7 @@ app.post("/api/tasks", (req, res) => {
     return res.status(404).json({ error: "Repository not found" });
   }
 
-  const task = createTask({ title, description, benchmark, file });
+  const task = await createTask({ title, description, benchmark, file });
 
   runAgent({
     repoPath,
@@ -39,47 +44,55 @@ app.post("/api/tasks", (req, res) => {
     onState: (state, detail) => setState(task, state, detail),
   })
     .then((r) => {
-      task.attempts = r.attempts;
-      task.workDir = r.workDir;
-      task.checksPassed = r.success;
-      task.limitation = r.success ? "" : "Maximum correction attempts reached. Review the unresolved failure.";
-
+      let diff = null;
       try {
         const original = fs.readFileSync(path.join(repoPath, file), "utf8");
         const fixed = fs.readFileSync(path.join(r.workDir, file), "utf8");
-        task.diff = createTwoFilesPatch(`a/${file}`, `b/${file}`, original, fixed);
-      } catch {
-        task.diff = null;
-      }
-      setState(task, "awaiting_review", r.success ? "checks passed" : task.limitation);
+        diff = createTwoFilesPatch(`a/${file}`, `b/${file}`, original, fixed);
+      } catch {}
+
+      const limitation = r.success
+        ? ""
+        : "Maximum correction attempts reached. Review the unresolved failure.";
+
+      return setState(task, "awaiting_review", r.success ? "checks passed" : limitation, {
+        attempts: r.attempts,
+        workDir: r.workDir,
+        checksPassed: r.success,
+        limitation,
+        diff,
+      });
     })
-    .catch((e) => {
-      task.error = e.message;
-      setState(task, "failed", e.message);
-    });
+    .catch((e) => setState(task, "failed", e.message, { error: e.message }));
 
   res.status(202).json({ id: task.id });
 });
 
 // List tasks
-app.get("/api/tasks", (req, res) => {
+app.get("/api/tasks", async (req, res) => {
+  const tasks = await listTasks();
   res.json(
-    listTasks().map(({ id, title, benchmark, state, attempts, createdAt }) => ({
-      id, title, benchmark, state, attempts: attempts.length, createdAt,
+    tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      benchmark: t.benchmark,
+      state: t.state,
+      attempts: t.attempts.length,
+      createdAt: t.createdAt,
     }))
   );
 });
 
 // One task, with its full event timeline
-app.get("/api/tasks/:id", (req, res) => {
-  const task = getTask(req.params.id);
+app.get("/api/tasks/:id", async (req, res) => {
+  const task = await getTask(req.params.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
   res.json(task);
 });
 
 // Human decisions: only allowed while the task is awaiting review
-function decide(req, res, newState, check) {
-  const task = getTask(req.params.id);
+async function decide(req, res, newState, check) {
+  const task = await getTask(req.params.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
   if (task.state !== "awaiting_review") {
     return res.status(409).json({ error: "This task is no longer awaiting review" });
@@ -87,7 +100,7 @@ function decide(req, res, newState, check) {
   const problem = check && check(task);
   if (problem) return res.status(400).json({ error: problem });
 
-  setState(task, newState, (req.body && req.body.comment) || "");
+  await setState(task, newState, (req.body && req.body.comment) || "");
   res.json({ id: task.id, state: task.state });
 }
 
@@ -101,11 +114,38 @@ app.post("/api/tasks/:id/discard", (req, res) => decide(req, res, "discarded"));
 
 app.post("/api/tasks/:id/request-changes", (req, res) =>
   decide(req, res, "changes_requested", () =>
-    req.body && req.body.comment
-      ? null
-      : "Add a comment describing the changes you want"
+    req.body && req.body.comment ? null : "Add a comment describing the changes you want"
   )
 );
 
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
+// Any error inside a route becomes a clean JSON reply
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: "Something went wrong on the server" });
+});
+
+async function start() {
+  if (!process.env.MONGODB_URI) {
+    console.error("MONGODB_URI is missing in .env");
+    process.exit(1);
+  }
+  await mongoose.connect(process.env.MONGODB_URI);
+  console.log("MongoDB connected");
+
+  // tasks that were mid-run when the server stopped can never finish
+  await Task.updateMany(
+    { state: { $in: ["queued", "retrieving", "testing", "editing", "fixing"] } },
+    {
+      $set: { state: "failed", error: "Server restarted during the run" },
+      $push: { events: { state: "failed", at: new Date(), detail: "Server restarted during the run" } },
+    }
+  );
+
+  const PORT = process.env.PORT || 4000;
+  app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
+}
+
+start().catch((e) => {
+  console.error("Startup failed:", e.message);
+  process.exit(1);
+});
