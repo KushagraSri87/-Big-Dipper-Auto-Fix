@@ -15,6 +15,11 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// List the benchmark repositories the UI can pick from
+app.get("/api/benchmarks", (req, res) => {
+  res.json(JSON.parse(fs.readFileSync("benchmarks/bugs.json", "utf8")));
+});
+
 // Create a task and start the agent in the background
 app.post("/api/tasks", async (req, res) => {
   const { title, description, benchmark, file } = req.body || {};
