@@ -11,3 +11,5 @@
 - Test files are passed to the model as read-only context, because without them it had to guess expected values (for example "Guest" in bug-04).
 - Task states follow the FRS lifecycle; every change is stored with a timestamp. "Planning" is not used because the agent does not plan yet.
 - A task whose checks did not pass can be discarded or sent back, but not approved.
+2- Node is told to use public DNS servers when connecting to Atlas, because some networks refuse the SRV lookup that mongodb+srv:// needs.
+- Tasks that were mid-run when the server stopped are marked failed on startup, because their agent process died with the server.
