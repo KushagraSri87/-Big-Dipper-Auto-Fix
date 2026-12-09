@@ -1,102 +1,111 @@
 const express = require("express");
 const cors = require("cors");
-const crypto = require("crypto");
 const path = require("path");
 const fs = require("fs");
 const { createTwoFilesPatch } = require("diff");
 const { runAgent } = require("./agent.service");
+const { createTask, setState, getTask, listTasks } = require("./task.store");
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-const runs = new Map(); // in memory for now, MongoDB later
+// Create a task and start the agent in the background
+app.post("/api/tasks", (req, res) => {
+  const { title, description, benchmark, file } = req.body || {};
 
-// Start a run
-app.post("/api/runs", (req, res) => {
-  const { benchmark, bugDescription, file } = req.body;
-  if (!benchmark || !bugDescription || !file) {
-    return res.status(400).json({ error: "benchmark, bugDescription and file are required" });
+  if (!title || title.length > 100) {
+    return res.status(400).json({ error: "Title is required (max 100 characters)" });
+  }
+  if (!description || description.length < 20 || description.length > 2000) {
+    return res.status(400).json({ error: "Description is required (20 to 2000 characters)" });
+  }
+  if (!benchmark || !file) {
+    return res.status(400).json({ error: "Select a repository and a file" });
   }
 
-  // only allow folders inside benchmarks/ for now
+  // only folders inside benchmarks/ for now
   const repoPath = path.join("benchmarks", path.basename(benchmark));
   if (!fs.existsSync(repoPath)) {
-    return res.status(404).json({ error: "benchmark not found" });
+    return res.status(404).json({ error: "Repository not found" });
   }
 
-  const id = crypto.randomUUID();
-  const run = {
-    id,
-    status: "running",
-    bugDescription,
-    benchmark,
-    file,
-    attempts: [],
-    createdAt: new Date(),
-  };
-  runs.set(id, run);
+  const task = createTask({ title, description, benchmark, file });
 
-  // run in the background, so the request does not wait
-  runAgent({ repoPath, bugDescription, filePaths: [file] })
+  runAgent({
+    repoPath,
+    bugDescription: description,
+    filePaths: [file],
+    onState: (state, detail) => setState(task, state, detail),
+  })
     .then((r) => {
-      run.attempts = r.attempts;
-      run.workDir = r.workDir;
-      run.status = r.success ? "awaiting_approval" : "tests_failed";
+      task.attempts = r.attempts;
+      task.workDir = r.workDir;
+      task.checksPassed = r.success;
+      task.limitation = r.success ? "" : "Maximum correction attempts reached. Review the unresolved failure.";
 
-      // build a diff between the original file and the patched copy
       try {
         const original = fs.readFileSync(path.join(repoPath, file), "utf8");
         const fixed = fs.readFileSync(path.join(r.workDir, file), "utf8");
-        run.diff = createTwoFilesPatch(`a/${file}`, `b/${file}`, original, fixed);
-      } catch (e) {
-        run.diff = null;
+        task.diff = createTwoFilesPatch(`a/${file}`, `b/${file}`, original, fixed);
+      } catch {
+        task.diff = null;
       }
+      setState(task, "awaiting_review", r.success ? "checks passed" : task.limitation);
     })
     .catch((e) => {
-      run.status = "error";
-      run.error = e.message;
+      task.error = e.message;
+      setState(task, "failed", e.message);
     });
 
-  res.status(202).json({ id });
+  res.status(202).json({ id: task.id });
 });
 
-// Get one run
-app.get("/api/runs/:id", (req, res) => {
-  const run = runs.get(req.params.id);
-  if (!run) return res.status(404).json({ error: "run not found" });
-  res.json(run);
-});
-
-// List all runs
-app.get("/api/runs", (req, res) => {
+// List tasks
+app.get("/api/tasks", (req, res) => {
   res.json(
-    [...runs.values()].map(({ id, status, benchmark, createdAt }) => ({ id, status, benchmark, createdAt }))
+    listTasks().map(({ id, title, benchmark, state, attempts, createdAt }) => ({
+      id, title, benchmark, state, attempts: attempts.length, createdAt,
+    }))
   );
 });
 
-// Human approval: only runs that passed the tests can be approved
-app.post("/api/runs/:id/approve", (req, res) => {
-  const run = runs.get(req.params.id);
-  if (!run) return res.status(404).json({ error: "run not found" });
-  if (run.status !== "awaiting_approval") {
-    return res.status(409).json({ error: `cannot approve a run that is ${run.status}` });
-  }
-  run.status = "approved"; // PR creation will happen here later
-  res.json({ id: run.id, status: run.status });
+// One task, with its full event timeline
+app.get("/api/tasks/:id", (req, res) => {
+  const task = getTask(req.params.id);
+  if (!task) return res.status(404).json({ error: "Task not found" });
+  res.json(task);
 });
 
-// Reject with optional feedback
-app.post("/api/runs/:id/reject", (req, res) => {
-  const run = runs.get(req.params.id);
-  if (!run) return res.status(404).json({ error: "run not found" });
-  if (run.status !== "awaiting_approval") {
-    return res.status(409).json({ error: `cannot reject a run that is ${run.status}` });
+// Human decisions: only allowed while the task is awaiting review
+function decide(req, res, newState, check) {
+  const task = getTask(req.params.id);
+  if (!task) return res.status(404).json({ error: "Task not found" });
+  if (task.state !== "awaiting_review") {
+    return res.status(409).json({ error: "This task is no longer awaiting review" });
   }
-  run.status = "rejected";
-  run.feedback = (req.body && req.body.feedback) || "";
-  res.json({ id: run.id, status: run.status });
-});
+  const problem = check && check(task);
+  if (problem) return res.status(400).json({ error: problem });
+
+  setState(task, newState, (req.body && req.body.comment) || "");
+  res.json({ id: task.id, state: task.state });
+}
+
+app.post("/api/tasks/:id/approve", (req, res) =>
+  decide(req, res, "accepted", (t) =>
+    t.checksPassed ? null : "Checks did not pass, so this change cannot be approved"
+  )
+);
+
+app.post("/api/tasks/:id/discard", (req, res) => decide(req, res, "discarded"));
+
+app.post("/api/tasks/:id/request-changes", (req, res) =>
+  decide(req, res, "changes_requested", () =>
+    req.body && req.body.comment
+      ? null
+      : "Add a comment describing the changes you want"
+  )
+);
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => console.log(`API listening on http://localhost:${PORT}`));
