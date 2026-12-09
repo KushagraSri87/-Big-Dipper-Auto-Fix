@@ -58,7 +58,14 @@ async function runAgent({ repoPath, bugDescription, filePaths }) {
     fs.writeFileSync(target, patch.content);
 
     result = await runTests(workDir);
-    attempts.push({ attempt: i, patch, passed: result.passed, output: result.output });
+    attempts.push({
+      attempt: i,
+      patch,
+      passed: result.passed,
+      counts: result.counts,
+      exitCode: result.exitCode,
+      output: result.output,
+    });
     console.log(`Attempt ${i}: tests ${result.passed ? "passed ✅" : "failed ❌"}`);
 
     if (result.passed) return { success: true, attempts, workDir };
