@@ -9,3 +9,5 @@
 - Patch paths are validated to stay inside the work folder.
 - Model is openai/gpt-oss-120b on Groq, with whole-file replacement instead of diffs.
 - Test files are passed to the model as read-only context, because without them it had to guess expected values (for example "Guest" in bug-04).
+- Task states follow the FRS lifecycle; every change is stored with a timestamp. "Planning" is not used because the agent does not plan yet.
+- A task whose checks did not pass can be discarded or sent back, but not approved.
