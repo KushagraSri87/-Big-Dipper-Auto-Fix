@@ -22,6 +22,7 @@ const taskSchema = new mongoose.Schema(
     limitation: String,
     diff: String,
     changed: Boolean,
+    originalContent: String,
     fixedContent: String,
     workDir: String,
     error: String,
