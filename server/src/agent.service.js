@@ -5,6 +5,7 @@ const { runTests } = require("./sandbox.service");
 const { generatePatch } = require("./groq.service");
 
 const MAX_ATTEMPTS = 3;
+const MAX_FILE_CHARS = 100000;
 const DOCKER_DOWN = "Docker is not running. Start Docker Desktop and try again.";
 
 // Copy the repo to a temp folder so the original is never touched
@@ -17,11 +18,41 @@ function copyRepo(src) {
   return dest;
 }
 
+// Resolve a repo-relative path and refuse anything that ends up outside the work folder,
+// including "../" tricks and symlinks that point elsewhere
+function safePath(root, rel) {
+  const full = path.resolve(root, rel);
+  if (!full.startsWith(path.resolve(root) + path.sep)) {
+    throw new Error(`Unsafe file path: ${rel}`);
+  }
+  let real;
+  try {
+    real = fs.realpathSync(full);
+  } catch {
+    throw new Error(`File not found in the repository: ${rel}`);
+  }
+  if (!real.startsWith(fs.realpathSync(root) + path.sep)) {
+    throw new Error(`Unsafe file path: ${rel}`);
+  }
+  return full;
+}
+
+function readSafe(root, rel) {
+  const content = fs.readFileSync(safePath(root, rel), "utf8");
+  if (content.length > MAX_FILE_CHARS) {
+    throw new Error(`${rel} is too large to send to the model (limit ${MAX_FILE_CHARS} characters)`);
+  }
+  return content;
+}
+
 async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {} }) {
   onState("retrieving", "copying repository into a task workspace");
   const workDir = copyRepo(repoPath);
   const attempts = [];
   const allowed = filePaths.map((p) => path.normalize(p));
+
+  // fail early if a selected file is missing or points outside the workspace
+  filePaths.forEach((p) => safePath(workDir, p));
 
   onState("testing", "baseline run before any change");
   let result = await runTests(workDir);
@@ -35,26 +66,17 @@ async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {
     onState(i === 1 ? "editing" : "fixing", `attempt ${i} of ${MAX_ATTEMPTS}`);
 
     // Re-read files each time so the model sees its own previous patch
-    const files = filePaths.map((p) => ({
-      path: p,
-      content: fs.readFileSync(path.join(workDir, p), "utf8"),
-    }));
+    const files = filePaths.map((p) => ({ path: p, content: readSafe(workDir, p) }));
 
-    // Tests are shown to the model as read-only context
+    // Tests are shown to the model as read-only context (plain files only, no symlinks)
     const testFiles = fs
       .readdirSync(workDir)
-      .filter((f) => f.endsWith(".test.js"))
-      .map((f) => ({ path: f, content: fs.readFileSync(path.join(workDir, f), "utf8") }));
+      .filter((f) => f.endsWith(".test.js") && fs.lstatSync(path.join(workDir, f)).isFile())
+      .map((f) => ({ path: f, content: readSafe(workDir, f) }));
 
     const patch = await generatePatch({ bugDescription, files, testFiles, testOutput });
 
-    // Safety 1: the model may only write inside the work folder
-    const target = path.resolve(workDir, patch.path);
-    if (!target.startsWith(path.resolve(workDir) + path.sep)) {
-      throw new Error(`Unsafe patch path: ${patch.path}`);
-    }
-
-    // Safety 2: the model may only edit the files we selected
+    // The model may only edit the files that were selected
     if (!allowed.includes(path.normalize(patch.path))) {
       const msg = `Rejected: you may only edit ${filePaths.join(", ")}, but you tried to edit ${patch.path}.`;
       attempts.push({ attempt: i, patch, passed: false, output: msg });
@@ -63,7 +85,7 @@ async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {
       continue;
     }
 
-    fs.writeFileSync(target, patch.content);
+    fs.writeFileSync(safePath(workDir, patch.path), patch.content);
 
     onState("testing", `attempt ${i} of ${MAX_ATTEMPTS}`);
     result = await runTests(workDir);
