@@ -13,3 +13,4 @@
 - A task whose checks did not pass can be discarded or sent back, but not approved.
 2- Node is told to use public DNS servers when connecting to Atlas, because some networks refuse the SRV lookup that mongodb+srv:// needs.
 - Tasks that were mid-run when the server stopped are marked failed on startup, because their agent process died with the server.
+- If Docker is unreachable, the task fails immediately with an explicit message instead of spending model calls; "not run" is never reported as a failed fix.
