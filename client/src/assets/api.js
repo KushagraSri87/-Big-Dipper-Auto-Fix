@@ -14,6 +14,8 @@ export const api = {
   githubRepos: () => request("/api/github/repos"),
   tasks: () => request("/api/tasks"),
   task: (id) => request(`/api/tasks/${id}`),
+  files: (id) => request(`/api/tasks/${id}/files`),
+  file: (id, path) => request(`/api/tasks/${id}/file?path=${encodeURIComponent(path)}`),
   createTask: (body) => request("/api/tasks", { method: "POST", body: JSON.stringify(body) }),
   decide: (id, action, comment) =>
     request(`/api/tasks/${id}/${action}`, { method: "POST", body: JSON.stringify({ comment }) }),
