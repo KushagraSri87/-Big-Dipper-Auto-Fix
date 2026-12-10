@@ -21,6 +21,7 @@ export default function TaskDetail() {
   const [task, setTask] = useState(null);
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const load = () => api.task(id).then(setTask).catch((e) => setError(e.message));
 
@@ -31,27 +32,45 @@ export default function TaskDetail() {
   }, [id]);
 
   async function decide(action) {
+    setBusy(true);
+    setError("");
     try {
-      setError("");
       await api.decide(id, action, comment);
-      load();
+      await load();
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusy(false);
     }
   }
 
   if (!task) return <p>{error || "Loading..."}</p>;
 
+  const github = task.source === "github";
   const review = task.state === "awaiting_review";
   const last = task.attempts[task.attempts.length - 1];
   const c = last && last.counts;
+  const noChange = task.changed === false;
+  const prLink = task.prUrl && task.prUrl.startsWith("https://github.com/");
 
   return (
     <>
       <Link to="/">← All tasks</Link>
-      <h1>{task.title} <span className={`badge ${task.state}`}>{task.state.replace("_", " ")}</span></h1>
-      <p className="muted">{task.benchmark} · {task.file}</p>
+      <h1>
+        {task.title} <span className={`badge ${task.state}`}>{task.state.replace("_", " ")}</span>
+      </h1>
+      <p className="muted">
+        {github ? `${task.repo}@${task.branch}` : task.benchmark} · {task.file}
+      </p>
       <p>{task.description}</p>
+
+      {prLink && (
+        <div className="card">
+          <h2>Pull request</h2>
+          <p><a href={task.prUrl} target="_blank" rel="noreferrer">#{task.prNumber} · {task.prUrl}</a></p>
+          <p className="muted">Merging stays with you. AutoFix never merges.</p>
+        </div>
+      )}
 
       <div className="card">
         <h2>Agent activity</h2>
@@ -91,6 +110,7 @@ export default function TaskDetail() {
       {review && (
         <div className="card">
           <h2>Your decision</h2>
+          {noChange && <p className="error">The agent made no changes, so there is nothing to approve.</p>}
           <textarea
             rows={2}
             placeholder="Comment (required when requesting changes)"
@@ -99,9 +119,11 @@ export default function TaskDetail() {
           />
           {error && <p className="error">{error}</p>}
           <div className="row">
-            <button className="danger" onClick={() => decide("discard")}>Discard</button>
-            <button className="ghost" onClick={() => decide("request-changes")}>Request changes</button>
-            <button disabled={!task.checksPassed} onClick={() => decide("approve")}>Approve</button>
+            <button className="danger" disabled={busy} onClick={() => decide("discard")}>Discard</button>
+            <button className="ghost" disabled={busy} onClick={() => decide("request-changes")}>Request changes</button>
+            <button disabled={busy || !task.checksPassed || noChange} onClick={() => decide("approve")}>
+              {busy ? "Working..." : github ? "Approve and open PR" : "Approve"}
+            </button>
           </div>
           <p className="muted">Approving never merges or deploys anything.</p>
         </div>
