@@ -2,6 +2,8 @@ const { spawn } = require("child_process");
 const path = require("path");
 const crypto = require("crypto");
 
+const NOT_RUN = { ran: false, passed: 0, failed: 0, skipped: 0, notRun: 1 };
+
 // Turn Jest's JSON report into the four FRS categories
 function classify(stdout) {
   try {
@@ -15,7 +17,7 @@ function classify(stdout) {
     };
   } catch {
     // no readable report: the checks could not run (crash, timeout, missing package.json)
-    return { ran: false, passed: 0, failed: 0, skipped: 0, notRun: 1 };
+    return { ...NOT_RUN };
   }
 }
 
@@ -45,13 +47,44 @@ function runTests(repoPath, { timeoutMs = 60000 } = {}) {
       spawn("docker", ["kill", name]);
     }, timeoutMs);
 
+    child.on("error", (e) => {
+      // the docker command itself could not start
+      clearTimeout(timer);
+      resolve({
+        passed: false,
+        exitCode: null,
+        timedOut: false,
+        dockerDown: true,
+        counts: { ...NOT_RUN },
+        output: `Could not start Docker: ${e.message}`,
+        durationMs: Date.now() - start,
+      });
+    });
+
     child.on("close", (code) => {
       clearTimeout(timer);
-      const counts = timedOut ? { ran: false, passed: 0, failed: 0, skipped: 0, notRun: 1 } : classify(stdout);
+
+      // Docker itself is unreachable: say so instead of pretending the tests failed
+      const dockerDown =
+        /failed to connect to the docker api|cannot connect to the docker daemon|error during connect/i.test(stderr);
+      if (dockerDown) {
+        return resolve({
+          passed: false,
+          exitCode: code,
+          timedOut: false,
+          dockerDown: true,
+          counts: { ...NOT_RUN },
+          output: stderr,
+          durationMs: Date.now() - start,
+        });
+      }
+
+      const counts = timedOut ? { ...NOT_RUN } : classify(stdout);
       resolve({
         passed: code === 0 && !timedOut && counts.ran,
         exitCode: code,
         timedOut,
+        dockerDown: false,
         counts,
         // with --json, Jest prints its readable report to stderr: this is what the model sees
         output: stderr + (timedOut ? "\n[TIMEOUT: tests took too long]" : ""),

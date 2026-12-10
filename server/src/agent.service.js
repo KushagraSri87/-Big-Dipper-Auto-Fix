@@ -5,6 +5,7 @@ const { runTests } = require("./sandbox.service");
 const { generatePatch } = require("./groq.service");
 
 const MAX_ATTEMPTS = 3;
+const DOCKER_DOWN = "Docker is not running. Start Docker Desktop and try again.";
 
 // Copy the repo to a temp folder so the original is never touched
 function copyRepo(src) {
@@ -24,6 +25,7 @@ async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {
 
   onState("testing", "baseline run before any change");
   let result = await runTests(workDir);
+  if (result.dockerDown) throw new Error(DOCKER_DOWN);
   if (result.passed) {
     return { success: true, attempts, workDir, note: "tests already pass" };
   }
@@ -65,6 +67,8 @@ async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {
 
     onState("testing", `attempt ${i} of ${MAX_ATTEMPTS}`);
     result = await runTests(workDir);
+    if (result.dockerDown) throw new Error(DOCKER_DOWN);
+
     attempts.push({
       attempt: i,
       patch,
