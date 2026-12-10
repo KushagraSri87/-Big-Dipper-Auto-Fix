@@ -10,6 +10,8 @@ async function request(path, options) {
 
 export const api = {
   benchmarks: () => request("/api/benchmarks"),
+  githubStatus: () => request("/api/github/status"),
+  githubRepos: () => request("/api/github/repos"),
   tasks: () => request("/api/tasks"),
   task: (id) => request(`/api/tasks/${id}`),
   createTask: (body) => request("/api/tasks", { method: "POST", body: JSON.stringify(body) }),
