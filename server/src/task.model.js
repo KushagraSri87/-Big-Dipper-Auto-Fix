@@ -9,7 +9,11 @@ const taskSchema = new mongoose.Schema(
   {
     title: String,
     description: String,
+    source: { type: String, default: "demo" }, // "demo" or "github"
     benchmark: String,
+    repo: String,
+    branch: String,
+    baseSha: String,
     file: String,
     state: { type: String, default: "queued" },
     events: [eventSchema],
@@ -17,8 +21,13 @@ const taskSchema = new mongoose.Schema(
     checksPassed: Boolean,
     limitation: String,
     diff: String,
+    changed: Boolean,
+    fixedContent: String,
     workDir: String,
     error: String,
+    prUrl: String,
+    prNumber: Number,
+    headBranch: String,
   },
   { timestamps: true, toJSON: { virtuals: true } }
 );
