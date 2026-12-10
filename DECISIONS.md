@@ -14,3 +14,7 @@
 2- Node is told to use public DNS servers when connecting to Atlas, because some networks refuse the SRV lookup that mongodb+srv:// needs.
 - Tasks that were mid-run when the server stopped are marked failed on startup, because their agent process died with the server.
 - If Docker is unreachable, the task fails immediately with an explicit message instead of spending model calls; "not run" is never reported as a failed fix.
+- The GitHub token lives only in server env. It is passed to git through environment config, so it is never written into the cloned repo or the URL, and it is stripped from error messages.
+- The pull request branch is created from the commit the agent worked on, so GitHub shows a conflict if the base moved, instead of overwriting newer work.
+- Approve opens a pull request and never merges; approval is blocked when checks did not pass or the agent changed nothing.
+- File paths are resolved against the task workspace with symlinks followed, and anything outside it is rejected.
