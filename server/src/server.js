@@ -15,6 +15,7 @@ const Task = require("./task.model");
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(require("./workspace.routes"));
 
 const approving = new Set(); // stops a double click from opening two pull requests
 
@@ -85,13 +86,14 @@ app.post("/api/tasks", async (req, res) => {
       });
 
       let diff = null;
+      let originalContent = null;
       let fixedContent = null;
       let changed = false;
       try {
-        const original = fs.readFileSync(path.join(startPath, file), "utf8");
+        originalContent = fs.readFileSync(path.join(startPath, file), "utf8");
         fixedContent = fs.readFileSync(path.join(r.workDir, file), "utf8");
-        changed = fixedContent !== original;
-        diff = createTwoFilesPatch(`a/${file}`, `b/${file}`, original, fixedContent);
+        changed = fixedContent !== originalContent;
+        diff = createTwoFilesPatch(`a/${file}`, `b/${file}`, originalContent, fixedContent);
       } catch {}
 
       const limitation = r.success
@@ -108,6 +110,7 @@ app.post("/api/tasks", async (req, res) => {
         limitation,
         diff,
         changed,
+        originalContent,
         fixedContent,
       });
     } catch (e) {
