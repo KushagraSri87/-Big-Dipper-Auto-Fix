@@ -16,6 +16,7 @@ const taskSchema = new mongoose.Schema(
     baseSha: String,
     file: String,
     state: { type: String, default: "queued" },
+    round: { type: Number, default: 1 }, // 1 = first run, +1 for every round of reviewer feedback
     events: [eventSchema],
     attempts: { type: [mongoose.Schema.Types.Mixed], default: [] },
     checksPassed: Boolean,
