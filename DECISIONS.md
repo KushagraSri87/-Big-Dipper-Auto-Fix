@@ -28,3 +28,6 @@
 ## Evaluation
 - The 10 benchmark bugs stay in the repo as the evaluation set. My first run showed 18/18, but the harness was broken (missing package.json), so I only report results from the fixed harness.
 - Known limit: the sandbox has no network, so npm install cannot run. It works for repos whose tests need no installed packages.
+- "Request changes" re-runs the agent from the current proposal with the reviewer's comment. It is bounded to 3 rounds. The diff is always against the original file, and attempts from every round are kept.
+- With reviewer feedback the agent works even if the tests already pass; without feedback it changes nothing when the tests pass.
+- The model's output is written with the same line endings as the file it replaces, so a one-line fix shows up as a one-line diff (and a one-line pull request) even on Windows files.
