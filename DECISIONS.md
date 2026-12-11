@@ -31,3 +31,7 @@
 - "Request changes" re-runs the agent from the current proposal with the reviewer's comment. It is bounded to 3 rounds. The diff is always against the original file, and attempts from every round are kept.
 - With reviewer feedback the agent works even if the tests already pass; without feedback it changes nothing when the tests pass.
 - The model's output is written with the same line endings as the file it replaces, so a one-line fix shows up as a one-line diff (and a one-line pull request) even on Windows files.
+- Only JavaScript files in projects with a package.json are accepted; anything else is refused with a clear message instead of failing in a confusing way.
+- If the tests need an installable package (the sandbox has no network), the task stops with an explicit message and the model is not asked to guess.
+- Secrets are removed from sandbox output, error messages, prompts and the file viewer. A file that is about to be edited and contains a secret is not sent to the model at all, because a redacted copy written back would destroy the real value.
+- Sandbox output is capped, so a noisy or hostile repository cannot fill memory or the database.
