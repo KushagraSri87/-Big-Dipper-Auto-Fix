@@ -45,6 +45,13 @@ function readSafe(root, rel) {
   return content;
 }
 
+// Write the model's output with the same line endings as the file it replaces,
+// so a one-line fix shows up as a one-line change
+function matchEol(newText, referenceText) {
+  const lf = newText.replace(/\r\n/g, "\n");
+  return /\r\n/.test(referenceText) ? lf.replace(/\n/g, "\r\n") : lf;
+}
+
 async function runAgent({ repoPath, bugDescription, filePaths, feedback = "", onState = () => {} }) {
   if (!feedback) onState("retrieving", "copying repository into a task workspace");
   const workDir = copyRepo(repoPath);
@@ -91,7 +98,9 @@ async function runAgent({ repoPath, bugDescription, filePaths, feedback = "", on
       continue;
     }
 
-    fs.writeFileSync(safePath(workDir, patch.path), patch.content);
+    const current = files.find((f) => path.normalize(f.path) === path.normalize(patch.path));
+    const finalContent = current ? matchEol(patch.content, current.content) : patch.content;
+    fs.writeFileSync(safePath(workDir, patch.path), finalContent);
 
     onState("testing", `attempt ${i} of ${MAX_ATTEMPTS}`);
     result = await runTests(workDir);
