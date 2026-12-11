@@ -45,8 +45,8 @@ function readSafe(root, rel) {
   return content;
 }
 
-async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {} }) {
-  onState("retrieving", "copying repository into a task workspace");
+async function runAgent({ repoPath, bugDescription, filePaths, feedback = "", onState = () => {} }) {
+  if (!feedback) onState("retrieving", "copying repository into a task workspace");
   const workDir = copyRepo(repoPath);
   const attempts = [];
   const allowed = filePaths.map((p) => path.normalize(p));
@@ -54,16 +54,22 @@ async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {
   // fail early if a selected file is missing or points outside the workspace
   filePaths.forEach((p) => safePath(workDir, p));
 
-  onState("testing", "baseline run before any change");
+  onState("testing", feedback ? "checking the current proposal" : "baseline run before any change");
   let result = await runTests(workDir);
   if (result.dockerDown) throw new Error(DOCKER_DOWN);
-  if (result.passed) {
+
+  // with reviewer feedback the agent must still work, even if the tests already pass
+  if (result.passed && !feedback) {
     return { success: true, attempts, workDir, note: "tests already pass" };
   }
   let testOutput = result.output;
 
+  const description = feedback
+    ? `${bugDescription}\n\nA reviewer looked at the previous proposal and asked for these changes:\n${feedback}\n\nKeep all existing tests passing.`
+    : bugDescription;
+
   for (let i = 1; i <= MAX_ATTEMPTS; i++) {
-    onState(i === 1 ? "editing" : "fixing", `attempt ${i} of ${MAX_ATTEMPTS}`);
+    onState(i === 1 && !feedback ? "editing" : "fixing", `attempt ${i} of ${MAX_ATTEMPTS}`);
 
     // Re-read files each time so the model sees its own previous patch
     const files = filePaths.map((p) => ({ path: p, content: readSafe(workDir, p) }));
@@ -74,7 +80,7 @@ async function runAgent({ repoPath, bugDescription, filePaths, onState = () => {
       .filter((f) => f.endsWith(".test.js") && fs.lstatSync(path.join(workDir, f)).isFile())
       .map((f) => ({ path: f, content: readSafe(workDir, f) }));
 
-    const patch = await generatePatch({ bugDescription, files, testFiles, testOutput });
+    const patch = await generatePatch({ bugDescription: description, files, testFiles, testOutput });
 
     // The model may only edit the files that were selected
     if (!allowed.includes(path.normalize(patch.path))) {
