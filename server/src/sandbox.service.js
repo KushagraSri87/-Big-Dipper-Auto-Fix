@@ -1,8 +1,19 @@
 const { spawn } = require("child_process");
 const path = require("path");
 const crypto = require("crypto");
+const { redact } = require("./redact");
 
 const NOT_RUN = { ran: false, passed: 0, failed: 0, skipped: 0, notRun: 1 };
+const MAX_CAPTURE = 2 * 1024 * 1024; // stop collecting after 2 MB, so a noisy repo cannot fill memory
+const MAX_OUTPUT = 20000; // what we store, show and send to the model
+
+// secrets out first, then shorten very long output (keep the start and the end)
+function clean(text) {
+  const safe = redact(text);
+  if (safe.length <= MAX_OUTPUT) return safe;
+  const half = MAX_OUTPUT / 2;
+  return `${safe.slice(0, half)}\n... [output shortened] ...\n${safe.slice(-half)}`;
+}
 
 // Turn Jest's JSON report into the four FRS categories
 function classify(stdout) {
@@ -39,8 +50,8 @@ function runTests(repoPath, { timeoutMs = 60000 } = {}) {
     let stderr = "";
     let timedOut = false;
 
-    child.stdout.on("data", (d) => (stdout += d));
-    child.stderr.on("data", (d) => (stderr += d));
+    child.stdout.on("data", (d) => { if (stdout.length < MAX_CAPTURE) stdout += d; });
+    child.stderr.on("data", (d) => { if (stderr.length < MAX_CAPTURE) stderr += d; });
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -74,7 +85,7 @@ function runTests(repoPath, { timeoutMs = 60000 } = {}) {
           timedOut: false,
           dockerDown: true,
           counts: { ...NOT_RUN },
-          output: stderr,
+          output: clean(stderr),
           durationMs: Date.now() - start,
         });
       }
@@ -87,7 +98,7 @@ function runTests(repoPath, { timeoutMs = 60000 } = {}) {
         dockerDown: false,
         counts,
         // with --json, Jest prints its readable report to stderr: this is what the model sees
-        output: stderr + (timedOut ? "\n[TIMEOUT: tests took too long]" : ""),
+        output: clean(stderr) + (timedOut ? "\n[TIMEOUT: tests took too long]" : ""),
         durationMs: Date.now() - start,
       });
     });

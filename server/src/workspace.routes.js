@@ -2,6 +2,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { getTask } = require("./task.store");
+const { redact } = require("./redact");
 
 const router = express.Router();
 
@@ -78,7 +79,7 @@ router.get("/api/tasks/:id/files", async (req, res) => {
   res.json({ ...listFiles(task.workDir), changedFile: task.file });
 });
 
-// Content of one file (read only)
+// Content of one file (read only, secrets removed)
 router.get("/api/tasks/:id/file", async (req, res) => {
   const task = await workspaceOf(req, res);
   if (!task) return;
@@ -96,7 +97,7 @@ router.get("/api/tasks/:id/file", async (req, res) => {
     }
     res.json({
       path: req.query.path,
-      content: buf.toString("utf8"),
+      content: redact(buf.toString("utf8")),
       modified: path.normalize(req.query.path) === path.normalize(task.file),
     });
   } catch {

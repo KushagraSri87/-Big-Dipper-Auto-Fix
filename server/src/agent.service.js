@@ -3,10 +3,13 @@ const os = require("os");
 const path = require("path");
 const { runTests } = require("./sandbox.service");
 const { generatePatch } = require("./groq.service");
+const { redact, findSecrets } = require("./redact");
 
 const MAX_ATTEMPTS = 3;
 const MAX_FILE_CHARS = 100000;
 const DOCKER_DOWN = "Docker is not running. Start Docker Desktop and try again.";
+const JS_FILE = /\.(c|m)?js$/i;
+const MISSING_PACKAGE = /Cannot find module '([^'./][^']*)'/;
 
 // Copy the repo to a temp folder so the original is never touched
 function copyRepo(src) {
@@ -45,6 +48,19 @@ function readSafe(root, rel) {
   return content;
 }
 
+// A file the agent will edit is never sent to the model if it appears to contain a secret:
+// the model returns the whole file, so a redacted copy would overwrite the real value
+function readEditable(root, rel) {
+  const content = readSafe(root, rel);
+  const found = findSecrets(content);
+  if (found.length) {
+    throw new Error(
+      `${rel} appears to contain a secret (${found.join(", ")}). Remove it and try again, so it is never sent to the model.`
+    );
+  }
+  return content;
+}
+
 // Write the model's output with the same line endings as the file it replaces,
 // so a one-line fix shows up as a one-line change
 function matchEol(newText, referenceText) {
@@ -53,8 +69,31 @@ function matchEol(newText, referenceText) {
 }
 
 async function runAgent({ repoPath, bugDescription, filePaths, feedback = "", onState = () => {} }) {
+  // Language guard: JavaScript projects only
+  for (const p of filePaths) {
+    if (!JS_FILE.test(p)) {
+      throw new Error(`Only JavaScript files (.js, .mjs, .cjs) can be fixed for now. "${p}" is not supported.`);
+    }
+  }
+  if (!fs.existsSync(path.join(repoPath, "package.json"))) {
+    throw new Error(
+      "Only JavaScript projects with a package.json and Jest tests are supported. No package.json was found at the top of this repository."
+    );
+  }
+
   if (!feedback) onState("retrieving", "copying repository into a task workspace");
   const workDir = copyRepo(repoPath);
+
+  try {
+    return await fixInWorkspace({ workDir, bugDescription, filePaths, feedback, onState });
+  } catch (e) {
+    // nothing to review after a failure, so do not leave the copy behind
+    try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}
+    throw e;
+  }
+}
+
+async function fixInWorkspace({ workDir, bugDescription, filePaths, feedback, onState }) {
   const attempts = [];
   const allowed = filePaths.map((p) => path.normalize(p));
 
@@ -65,27 +104,42 @@ async function runAgent({ repoPath, bugDescription, filePaths, feedback = "", on
   let result = await runTests(workDir);
   if (result.dockerDown) throw new Error(DOCKER_DOWN);
 
+  // if the tests cannot run at all, do not ask the model to guess
+  const missing = MISSING_PACKAGE.exec(result.output);
+  if (missing) {
+    throw new Error(
+      `The tests need the package "${missing[1]}", which cannot be installed because the sandbox has no network access. AutoFix currently supports projects whose tests need no installed packages.`
+    );
+  }
+  if (!result.counts.ran) {
+    throw new Error(
+      `The tests could not be run in the sandbox${result.timedOut ? " (timed out)" : ""}, so AutoFix did not change anything. ${result.output.slice(0, 300)}`
+    );
+  }
+
   // with reviewer feedback the agent must still work, even if the tests already pass
   if (result.passed && !feedback) {
     return { success: true, attempts, workDir, note: "tests already pass" };
   }
   let testOutput = result.output;
 
+  const safeDescription = redact(bugDescription);
   const description = feedback
-    ? `${bugDescription}\n\nA reviewer looked at the previous proposal and asked for these changes:\n${feedback}\n\nKeep all existing tests passing.`
-    : bugDescription;
+    ? `${safeDescription}\n\nA reviewer looked at the previous proposal and asked for these changes:\n${redact(feedback)}\n\nKeep all existing tests passing.`
+    : safeDescription;
 
   for (let i = 1; i <= MAX_ATTEMPTS; i++) {
     onState(i === 1 && !feedback ? "editing" : "fixing", `attempt ${i} of ${MAX_ATTEMPTS}`);
 
     // Re-read files each time so the model sees its own previous patch
-    const files = filePaths.map((p) => ({ path: p, content: readSafe(workDir, p) }));
+    const files = filePaths.map((p) => ({ path: p, content: readEditable(workDir, p) }));
 
-    // Tests are shown to the model as read-only context (plain files only, no symlinks)
+    // Tests are shown to the model as read-only context (plain files only, no symlinks).
+    // Only strong secret patterns are removed here, so test fixtures stay intact.
     const testFiles = fs
       .readdirSync(workDir)
       .filter((f) => f.endsWith(".test.js") && fs.lstatSync(path.join(workDir, f)).isFile())
-      .map((f) => ({ path: f, content: readSafe(workDir, f) }));
+      .map((f) => ({ path: f, content: redact(readSafe(workDir, f), { strongOnly: true }) }));
 
     const patch = await generatePatch({ bugDescription: description, files, testFiles, testOutput });
 

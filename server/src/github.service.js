@@ -2,11 +2,13 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { redact: scrub } = require("./redact");
 
 const API = "https://api.github.com";
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BRANCH_RE = /^[A-Za-z0-9._][A-Za-z0-9._\/-]*$/; // cannot start with "-" (blocks option injection)
 const FILE_RE = /^[A-Za-z0-9_.\/-]+$/;
+const JS_FILE = /\.(c|m)?js$/i;
 
 const isConfigured = () => Boolean(process.env.GITHUB_TOKEN);
 
@@ -16,13 +18,8 @@ function token() {
   return t;
 }
 
-// the token must never appear in a message that reaches the UI or the logs
-function redact(text) {
-  const t = process.env.GITHUB_TOKEN;
-  if (!t) return String(text);
-  const b64 = Buffer.from(`x-access-token:${t}`).toString("base64");
-  return String(text).split(t).join("***").split(b64).join("***");
-}
+// everything that could carry a secret goes through the shared redactor
+const redact = (text) => scrub(text);
 
 function validateRepo(repo) {
   if (typeof repo !== "string" || !REPO_RE.test(repo) || repo.includes("..")) {
@@ -52,6 +49,9 @@ function validateFilePath(file) {
     file.startsWith("/") || parts.includes("..") || parts.includes(".git")
   ) {
     throw new Error("File path is not valid");
+  }
+  if (!JS_FILE.test(file)) {
+    throw new Error("Only JavaScript files (.js, .mjs, .cjs) can be fixed for now");
   }
   return file;
 }
