@@ -12,25 +12,15 @@ AutoFix is more than a code-generation chatbot. It takes a bug description, exam
 
 View tasks, repositories, statuses and repair attempts.
 
-![AutoFix task dashboard](docs/screenshots/task-dashboard.webp)
+![Task dashboard](docs/screenshots/tasks.png)
 
-### Repair workspace — Diff view
+![Repair workspace - Diff view](docs/screenshots/workspace-diff.png)
 
-Compare the original and proposed code, follow agent activity, and inspect test output.
+![Repair workspace - File view](docs/screenshots/workspace-file.png)
 
-![AutoFix diff workspace](docs/screenshots/workspace-diff.webp)
+![Repair workspace - Code view](docs/screenshots/workspace-code.png)
 
-### Repair workspace — File view
-
-Inspect the updated source file alongside the verification results.
-
-![AutoFix file workspace](docs/screenshots/workspace-file.webp)
-
-### Another repair example
-
-A second example showing the agent fixing an empty-cart calculation bug.
-
-![AutoFix empty cart repair](docs/screenshots/empty-cart-repair.webp)
+![Empty cart repair](docs/screenshots/empty-cart.png)
 
 ## How it works
 
