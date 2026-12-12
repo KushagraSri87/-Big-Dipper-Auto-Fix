@@ -35,3 +35,10 @@
 - If the tests need an installable package (the sandbox has no network), the task stops with an explicit message and the model is not asked to guess.
 - Secrets are removed from sandbox output, error messages, prompts and the file viewer. A file that is about to be edited and contains a secret is not sent to the model at all, because a redacted copy written back would destroy the real value.
 - Sandbox output is capped, so a noisy or hostile repository cannot fill memory or the database.
+## Accounts
+- Registration needs an invite code, because a registered user's repository code runs in my sandbox. Passwords are hashed with bcrypt; login gives a 7-day JWT.
+- The token is kept in localStorage and sent as a Bearer header. Trade-off: a cross-site-scripting bug could read it. An httpOnly cookie would avoid that but adds CSRF handling.
+- Every task and workspace route is scoped to the owner. Someone else's task id returns "not found", never "forbidden", so existence is not revealed.
+- Login gives one message for a wrong email and a wrong password, runs a dummy hash for unknown emails, and only accepts strings, which blocks query-operator injection.
+- Per user: at most 2 running tasks and 30 tasks a day. The server will not start without a strong JWT secret.
+- Until per-user GitHub connections exist, GitHub tasks (which use the server's token) are admin-only.
