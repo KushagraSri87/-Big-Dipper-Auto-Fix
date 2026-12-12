@@ -10,29 +10,44 @@ const { createTwoFilesPatch } = require("diff");
 const { runAgent } = require("./agent.service");
 const github = require("./github.service");
 const { createTask, setState, getTask, listTasks } = require("./task.store");
+const { requireAuth } = require("./auth.middleware");
 const Task = require("./task.model");
+const User = require("./user.model");
 
 const MAX_ROUNDS = 3; // the first run plus up to two rounds of reviewer feedback
+const MAX_RUNNING = 2; // running tasks per user
+const DAILY_LIMIT = 30; // tasks per user per day
+const RUNNING_STATES = ["queued", "retrieving", "testing", "editing", "fixing"];
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
+app.use(express.json({ limit: "100kb" }));
+
+// public: register and log in
+app.use("/api/auth", require("./auth.routes"));
+
+// everything below needs a signed-in user
+app.use("/api", requireAuth);
 app.use(require("./workspace.routes"));
 
 const approving = new Set(); // stops a double click from opening two pull requests
 const rerunning = new Set(); // stops a double click from starting two re-runs
+
+// until every user has their own GitHub connection, the server's token is for the admin only
+const isAdmin = (req) => req.user.role === "admin";
 
 // Demo repositories the form can pick from
 app.get("/api/benchmarks", (req, res) => {
   res.json(JSON.parse(fs.readFileSync("benchmarks/bugs.json", "utf8")));
 });
 
-// The token never leaves the server: the browser only learns whether it exists
+// The token never leaves the server: the browser only learns whether GitHub is usable
 app.get("/api/github/status", (req, res) => {
-  res.json({ connected: github.isConfigured() });
+  res.json({ connected: github.isConfigured() && isAdmin(req) });
 });
 
 app.get("/api/github/repos", async (req, res) => {
+  if (!isAdmin(req)) return res.json([]);
   try {
     res.json(await github.listRepos());
   } catch {
@@ -44,11 +59,30 @@ app.get("/api/github/repos", async (req, res) => {
 app.post("/api/tasks", async (req, res) => {
   const { title, description, source = "demo", benchmark, repo, branch, file } = req.body || {};
 
-  if (!title || title.length > 100) {
+  if (typeof title !== "string" || !title.trim() || title.length > 100) {
     return res.status(400).json({ error: "Title is required (max 100 characters)" });
   }
-  if (!description || description.length < 20 || description.length > 2000) {
+  if (typeof description !== "string" || description.length < 20 || description.length > 2000) {
     return res.status(400).json({ error: "Description is required (20 to 2000 characters)" });
+  }
+  if (source !== "demo" && source !== "github") {
+    return res.status(400).json({ error: "Unknown source" });
+  }
+  if (source === "github" && !isAdmin(req)) {
+    return res.status(403).json({ error: "GitHub repositories are not enabled for your account yet" });
+  }
+
+  // limits per user
+  const running = await Task.countDocuments({ owner: req.user.id, state: { $in: RUNNING_STATES } });
+  if (running >= MAX_RUNNING) {
+    return res.status(429).json({ error: "You have reached the maximum number of running tasks" });
+  }
+  const today = await Task.countDocuments({
+    owner: req.user.id,
+    createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  });
+  if (today >= DAILY_LIMIT) {
+    return res.status(429).json({ error: "Daily task limit reached. Try again tomorrow." });
   }
 
   let demoPath = null;
@@ -60,7 +94,9 @@ app.post("/api/tasks", async (req, res) => {
       const info = await github.getRepoInfo(repo, branch || undefined);
       extra = { source: "github", repo: info.repo, branch: info.branch, baseSha: info.baseSha };
     } else {
-      if (!benchmark) return res.status(400).json({ error: "Select a repository" });
+      if (typeof benchmark !== "string" || !benchmark) {
+        return res.status(400).json({ error: "Select a repository" });
+      }
       demoPath = path.join("benchmarks", path.basename(benchmark));
       if (!fs.existsSync(demoPath)) return res.status(404).json({ error: "Repository not found" });
       extra = { source: "demo", benchmark };
@@ -69,7 +105,7 @@ app.post("/api/tasks", async (req, res) => {
     return res.status(400).json({ error: github.redact(e.message) });
   }
 
-  const task = await createTask({ title, description, file, ...extra });
+  const task = await createTask({ title: title.trim(), description, file, ...extra }, req.user.id);
 
   (async () => {
     let clonePath = null;
@@ -130,9 +166,9 @@ app.post("/api/tasks", async (req, res) => {
   res.status(202).json({ id: task.id });
 });
 
-// List tasks
+// List my tasks
 app.get("/api/tasks", async (req, res) => {
-  const tasks = await listTasks();
+  const tasks = await listTasks(req.user.id);
   res.json(
     tasks.map((t) => ({
       id: t.id,
@@ -146,16 +182,16 @@ app.get("/api/tasks", async (req, res) => {
   );
 });
 
-// One task, with its full event timeline
+// One of my tasks, with its full event timeline
 app.get("/api/tasks/:id", async (req, res) => {
-  const task = await getTask(req.params.id);
+  const task = await getTask(req.params.id, req.user.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
   res.json(task);
 });
 
 // Approve: for GitHub tasks this opens a pull request. It never merges.
 app.post("/api/tasks/:id/approve", async (req, res) => {
-  const task = await getTask(req.params.id);
+  const task = await getTask(req.params.id, req.user.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
   if (task.state !== "awaiting_review") {
     return res.status(409).json({ error: "This task is no longer awaiting review" });
@@ -200,7 +236,7 @@ app.post("/api/tasks/:id/approve", async (req, res) => {
         headBranch: pr.branch,
       });
     } else {
-      await setState(task, "accepted", (req.body && req.body.comment) || "");
+      await setState(task, "accepted", String((req.body && req.body.comment) || "").slice(0, 1000));
     }
     res.json({ id: task.id, state: task.state, prUrl: task.prUrl });
   } catch (e) {
@@ -214,7 +250,7 @@ app.post("/api/tasks/:id/approve", async (req, res) => {
 // Request changes: record the comment, then run the agent again from the current proposal.
 // Bounded: the first run plus at most (MAX_ROUNDS - 1) rounds of feedback.
 app.post("/api/tasks/:id/request-changes", async (req, res) => {
-  const task = await getTask(req.params.id);
+  const task = await getTask(req.params.id, req.user.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
   if (task.state !== "awaiting_review") {
     return res.status(409).json({ error: "This task is no longer awaiting review" });
@@ -309,12 +345,12 @@ app.post("/api/tasks/:id/request-changes", async (req, res) => {
 
 // Discard: only allowed while the task is awaiting review
 app.post("/api/tasks/:id/discard", async (req, res) => {
-  const task = await getTask(req.params.id);
+  const task = await getTask(req.params.id, req.user.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
   if (task.state !== "awaiting_review") {
     return res.status(409).json({ error: "This task is no longer awaiting review" });
   }
-  await setState(task, "discarded", (req.body && req.body.comment) || "");
+  await setState(task, "discarded", String((req.body && req.body.comment) || "").slice(0, 1000));
   res.json({ id: task.id, state: task.state });
 });
 
@@ -329,13 +365,24 @@ async function start() {
     console.error("MONGODB_URI is missing in .env");
     process.exit(1);
   }
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    console.error("JWT_SECRET is missing or too short in .env (use at least 32 characters)");
+    process.exit(1);
+  }
   await mongoose.connect(process.env.MONGODB_URI);
   console.log("MongoDB connected");
+  await User.init(); // builds the unique email index before anyone can register
+
   console.log(github.isConfigured() ? "GitHub token found" : "GitHub not connected (no GITHUB_TOKEN)");
+  console.log(
+    process.env.INVITE_SECRET
+      ? "Registration: invite code required"
+      : "Registration is closed (no INVITE_SECRET in .env)"
+  );
 
   // tasks that were mid-run when the server stopped can never finish
   await Task.updateMany(
-    { state: { $in: ["queued", "retrieving", "testing", "editing", "fixing"] } },
+    { state: { $in: RUNNING_STATES } },
     {
       $set: { state: "failed", error: "Server restarted during the run" },
       $push: { events: { state: "failed", at: new Date(), detail: "Server restarted during the run" } },
