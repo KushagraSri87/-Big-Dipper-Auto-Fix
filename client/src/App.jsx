@@ -1,8 +1,16 @@
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { AuthProvider, useAuth } from "./AuthContext";
+import Login from "./pages/Login";
 import Tasks from "./pages/Tasks";
 import TaskDetail from "./pages/TaskDetail";
 
-export default function App() {
+function Shell() {
+  const { user, ready, logout } = useAuth();
+
+  if (!ready) {
+    return <main className="page"><p className="muted">Loading...</p></main>;
+  }
+
   return (
     <BrowserRouter>
       <header className="nav">
@@ -19,13 +27,33 @@ export default function App() {
             </svg>
             Big Dipper <span className="sep">|</span> <span className="product">AutoFix</span>
           </Link>
-          <span className="status-pill"><i /> In development</span>
+          {user ? (
+            <div className="userbox">
+              <span className="muted small">{user.name}</span>
+              <button className="linkbtn" onClick={logout}>Log out</button>
+            </div>
+          ) : (
+            <span className="status-pill"><i /> In development</span>
+          )}
         </div>
       </header>
-      <Routes>
-        <Route path="/" element={<Tasks />} />
-        <Route path="/tasks/:id" element={<TaskDetail />} />
-      </Routes>
+
+      {user ? (
+        <Routes>
+          <Route path="/" element={<Tasks />} />
+          <Route path="/tasks/:id" element={<TaskDetail />} />
+        </Routes>
+      ) : (
+        <Login />
+      )}
     </BrowserRouter>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Shell />
+    </AuthProvider>
   );
 }
