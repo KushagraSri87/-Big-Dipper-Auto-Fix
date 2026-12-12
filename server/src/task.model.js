@@ -7,6 +7,7 @@ const eventSchema = new mongoose.Schema(
 
 const taskSchema = new mongoose.Schema(
   {
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
     title: String,
     description: String,
     source: { type: String, default: "demo" }, // "demo" or "github"
