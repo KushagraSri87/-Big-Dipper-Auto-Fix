@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./AuthContext";
 import Login from "./pages/Login";
 import Tasks from "./pages/Tasks";
 import TaskDetail from "./pages/TaskDetail";
+import Settings from "./pages/Settings";
 
 function Shell() {
   const { user, ready, logout } = useAuth();
@@ -29,6 +30,7 @@ function Shell() {
           </Link>
           {user ? (
             <div className="userbox">
+              <Link to="/settings" className="nav-link">Settings</Link>
               <span className="muted small">{user.name}</span>
               <button className="linkbtn" onClick={logout}>Log out</button>
             </div>
@@ -42,6 +44,7 @@ function Shell() {
         <Routes>
           <Route path="/" element={<Tasks />} />
           <Route path="/tasks/:id" element={<TaskDetail />} />
+          <Route path="/settings" element={<Settings />} />
         </Routes>
       ) : (
         <Login />
