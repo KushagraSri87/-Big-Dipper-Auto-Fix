@@ -3,9 +3,11 @@ const Task = require("./task.model");
 
 const queues = new WeakMap();
 
-async function createTask(fields) {
+async function createTask(fields, ownerId) {
+  if (!ownerId) throw new Error("A task needs an owner");
   return Task.create({
     ...fields,
+    owner: ownerId,
     state: "queued",
     events: [{ state: "queued", at: new Date(), detail: "" }],
   });
@@ -27,11 +29,16 @@ function setState(task, state, detail = "", fields = {}) {
   return next;
 }
 
-async function getTask(id) {
-  if (!mongoose.isValidObjectId(id)) return null;
-  return Task.findById(id);
+// A task is only returned to its owner. Anyone else gets null, which the routes
+// answer with "not found", so the existence of other people's tasks is never revealed.
+async function getTask(id, ownerId) {
+  if (!ownerId || !mongoose.isValidObjectId(id)) return null;
+  return Task.findOne({ _id: id, owner: ownerId });
 }
 
-const listTasks = () => Task.find().sort({ createdAt: -1 });
+function listTasks(ownerId) {
+  if (!ownerId) throw new Error("An owner is required");
+  return Task.find({ owner: ownerId }).sort({ createdAt: -1 });
+}
 
 module.exports = { createTask, setState, getTask, listTasks };
