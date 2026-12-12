@@ -42,3 +42,9 @@
 - Login gives one message for a wrong email and a wrong password, runs a dummy hash for unknown emails, and only accepts strings, which blocks query-operator injection.
 - Per user: at most 2 running tasks and 30 tasks a day. The server will not start without a strong JWT secret.
 - Until per-user GitHub connections exist, GitHub tasks (which use the server's token) are admin-only.
+## GitHub per user
+- Each user pastes their own fine-grained token. Classic tokens are refused because they cover every repository. GitHub confirms the token is valid, and the expiry date is read from the response.
+- Tokens are encrypted with AES-256-GCM. The user id is bound to the ciphertext, so a stored value copied to another account cannot be decrypted. If TOKEN_ENC_KEY changes, users reconnect.
+- The token is decrypted only inside server-side GitHub calls. It is never sent to the browser or the model, never stored on a task, and is removed from every error message.
+- Cloning, branch creation and pull requests all use the signed-in user's token, so a user can only touch repositories their own token covers.
+- Disconnect deletes the stored token. The server-wide GITHUB_TOKEN and the allow-list were removed.
