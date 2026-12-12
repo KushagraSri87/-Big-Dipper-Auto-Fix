@@ -46,8 +46,9 @@ export default function Tasks() {
     });
     api.githubStatus()
       .then((s) => {
-        setGhConnected(s.connected);
-        if (s.connected) api.githubRepos().then(setRepos).catch(() => {});
+        const ok = Boolean(s.connected && !s.expired);
+        setGhConnected(ok);
+        if (ok) api.githubRepos().then(setRepos).catch(() => {});
       })
       .catch(() => {});
     const t = setInterval(load, 3000);
@@ -98,9 +99,14 @@ export default function Tasks() {
           <select value={form.source} onChange={set("source")}>
             <option value="demo">Demo repository</option>
             <option value="github" disabled={!ghConnected}>
-              GitHub repository{ghConnected ? "" : " (add GITHUB_TOKEN to .env)"}
+              GitHub repository{ghConnected ? "" : " (connect GitHub in Settings)"}
             </option>
           </select>
+          {!ghConnected && (
+            <p className="muted small" style={{ marginTop: 6 }}>
+              To fix your own repositories, <Link to="/settings">connect your GitHub account</Link>.
+            </p>
+          )}
 
           {form.source === "demo" ? (
             <>
@@ -114,7 +120,7 @@ export default function Tasks() {
           ) : (
             <>
               <label>Repository (owner/name)</label>
-              <input list="repos" placeholder="KushagraSri87/autofix-demo" value={form.repo} onChange={set("repo")} />
+              <input list="repos" placeholder="owner/repository" value={form.repo} onChange={set("repo")} />
               <datalist id="repos">
                 {repos.map((r) => <option key={r.name} value={r.name} />)}
               </datalist>
