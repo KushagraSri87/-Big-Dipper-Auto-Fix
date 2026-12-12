@@ -9,10 +9,13 @@ const mongoose = require("mongoose");
 const { createTwoFilesPatch } = require("diff");
 const { runAgent } = require("./agent.service");
 const github = require("./github.service");
+const vault = require("./vault");
 const { createTask, setState, getTask, listTasks } = require("./task.store");
+const { getToken } = require("./connection.store");
 const { requireAuth } = require("./auth.middleware");
 const Task = require("./task.model");
 const User = require("./user.model");
+const Connection = require("./connection.model");
 
 const MAX_ROUNDS = 3; // the first run plus up to two rounds of reviewer feedback
 const MAX_RUNNING = 2; // running tasks per user
@@ -29,30 +32,14 @@ app.use("/api/auth", require("./auth.routes"));
 // everything below needs a signed-in user
 app.use("/api", requireAuth);
 app.use(require("./workspace.routes"));
+app.use("/api/github", require("./github.routes"));
 
 const approving = new Set(); // stops a double click from opening two pull requests
 const rerunning = new Set(); // stops a double click from starting two re-runs
 
-// until every user has their own GitHub connection, the server's token is for the admin only
-const isAdmin = (req) => req.user.role === "admin";
-
 // Demo repositories the form can pick from
 app.get("/api/benchmarks", (req, res) => {
   res.json(JSON.parse(fs.readFileSync("benchmarks/bugs.json", "utf8")));
-});
-
-// The token never leaves the server: the browser only learns whether GitHub is usable
-app.get("/api/github/status", (req, res) => {
-  res.json({ connected: github.isConfigured() && isAdmin(req) });
-});
-
-app.get("/api/github/repos", async (req, res) => {
-  if (!isAdmin(req)) return res.json([]);
-  try {
-    res.json(await github.listRepos());
-  } catch {
-    res.json([]);
-  }
 });
 
 // Create a task and start the agent in the background
@@ -67,9 +54,6 @@ app.post("/api/tasks", async (req, res) => {
   }
   if (source !== "demo" && source !== "github") {
     return res.status(400).json({ error: "Unknown source" });
-  }
-  if (source === "github" && !isAdmin(req)) {
-    return res.status(403).json({ error: "GitHub repositories are not enabled for your account yet" });
   }
 
   // limits per user
@@ -86,12 +70,17 @@ app.post("/api/tasks", async (req, res) => {
   }
 
   let demoPath = null;
+  let ghToken = null; // the user's own token, kept only for the length of this request and run
   let extra;
   try {
     github.validateFilePath(file);
 
     if (source === "github") {
-      const info = await github.getRepoInfo(repo, branch || undefined);
+      ghToken = await getToken(req.user.id);
+      if (!ghToken) {
+        return res.status(400).json({ error: "Connect your GitHub account in Settings first" });
+      }
+      const info = await github.getRepoInfo(ghToken, repo, branch || undefined);
       extra = { source: "github", repo: info.repo, branch: info.branch, baseSha: info.baseSha };
     } else {
       if (typeof benchmark !== "string" || !benchmark) {
@@ -102,7 +91,7 @@ app.post("/api/tasks", async (req, res) => {
       extra = { source: "demo", benchmark };
     }
   } catch (e) {
-    return res.status(400).json({ error: github.redact(e.message) });
+    return res.status(400).json({ error: github.redact(e.message, ghToken) });
   }
 
   const task = await createTask({ title: title.trim(), description, file, ...extra }, req.user.id);
@@ -113,7 +102,7 @@ app.post("/api/tasks", async (req, res) => {
       let startPath = demoPath;
       if (task.source === "github") {
         await setState(task, "retrieving", `cloning ${task.repo}@${task.branch}`);
-        clonePath = await github.cloneRepo({ repo: task.repo, branch: task.branch });
+        clonePath = await github.cloneRepo({ token: ghToken, repo: task.repo, branch: task.branch });
         startPath = clonePath;
       }
 
@@ -153,9 +142,10 @@ app.post("/api/tasks", async (req, res) => {
         fixedContent,
       });
     } catch (e) {
-      const msg = github.redact(e.message);
+      const msg = github.redact(e.message, ghToken);
       await setState(task, "failed", msg, { error: msg });
     } finally {
+      ghToken = null;
       // the diff is already saved, so the clone is no longer needed
       if (clonePath) {
         try { fs.rmSync(clonePath, { recursive: true, force: true }); } catch {}
@@ -189,7 +179,7 @@ app.get("/api/tasks/:id", async (req, res) => {
   res.json(task);
 });
 
-// Approve: for GitHub tasks this opens a pull request. It never merges.
+// Approve: for GitHub tasks this opens a pull request with MY token. It never merges.
 app.post("/api/tasks/:id/approve", async (req, res) => {
   const task = await getTask(req.params.id, req.user.id);
   if (!task) return res.status(404).json({ error: "Task not found" });
@@ -204,11 +194,17 @@ app.post("/api/tasks/:id/approve", async (req, res) => {
   }
 
   approving.add(task.id);
+  let token = null;
   try {
     if (task.source === "github") {
       if (!task.changed) {
         return res.status(400).json({ error: "The agent made no changes, so there is nothing to open a pull request for" });
       }
+      token = await getToken(req.user.id);
+      if (!token) {
+        return res.status(400).json({ error: "GitHub is not connected. Connect it in Settings, then approve again." });
+      }
+
       const last = task.attempts[task.attempts.length - 1];
       const c = (last && last.counts) || { passed: 0, failed: 0, skipped: 0, notRun: 0 };
       const body =
@@ -220,6 +216,7 @@ app.post("/api/tasks/:id/approve", async (req, res) => {
         `This change was generated by an AI agent. Review it before merging. AutoFix never merges.`;
 
       const pr = await github.createPullRequest({
+        token,
         repo: task.repo,
         baseBranch: task.branch,
         baseSha: task.baseSha,
@@ -241,7 +238,7 @@ app.post("/api/tasks/:id/approve", async (req, res) => {
     res.json({ id: task.id, state: task.state, prUrl: task.prUrl });
   } catch (e) {
     // the task stays in awaiting_review, so the owner can try again
-    res.status(502).json({ error: github.redact(e.message) });
+    res.status(502).json({ error: github.redact(e.message, token) });
   } finally {
     approving.delete(task.id);
   }
@@ -369,11 +366,16 @@ async function start() {
     console.error("JWT_SECRET is missing or too short in .env (use at least 32 characters)");
     process.exit(1);
   }
+  if (!vault.keyIsValid()) {
+    console.error("TOKEN_ENC_KEY is missing or invalid in .env (it needs 64 hex characters)");
+    process.exit(1);
+  }
   await mongoose.connect(process.env.MONGODB_URI);
   console.log("MongoDB connected");
   await User.init(); // builds the unique email index before anyone can register
+  await Connection.init(); // one GitHub connection per user
 
-  console.log(github.isConfigured() ? "GitHub token found" : "GitHub not connected (no GITHUB_TOKEN)");
+  console.log("GitHub: each user connects their own token in Settings");
   console.log(
     process.env.INVITE_SECRET
       ? "Registration: invite code required"
