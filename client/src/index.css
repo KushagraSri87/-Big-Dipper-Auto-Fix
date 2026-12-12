@@ -282,3 +282,10 @@ tbody tr:hover { background: #fafbfc; }
   .cards { grid-template-columns: 1fr; }
   .title-row { flex-direction: column; align-items: flex-start; }
 }
+.auth-wrap { max-width: 440px; margin: 72px auto; padding: 0 24px; }
+.auth-wrap .card { margin-top: 24px; }
+.auth-btn { width: 100%; margin-top: 20px; }
+.auth-switch { margin-top: 16px; font-size: 13px; color: var(--muted); }
+.linkbtn { background: none; color: var(--blue); border: 0; padding: 0; font: 500 13px var(--sans); cursor: pointer; }
+.linkbtn:hover { text-decoration: underline; }
+.userbox { display: flex; align-items: center; gap: 14px; }
