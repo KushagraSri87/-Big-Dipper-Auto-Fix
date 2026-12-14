@@ -1,6 +1,7 @@
-import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Link, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./AuthContext";
 import Login from "./pages/Login";
+import GithubCallback from "./pages/GithubCallback";
 import Tasks from "./pages/Tasks";
 import TaskDetail from "./pages/TaskDetail";
 import Settings from "./pages/Settings";
@@ -40,15 +41,13 @@ function Shell() {
         </div>
       </header>
 
-      {user ? (
-        <Routes>
-          <Route path="/" element={<Tasks />} />
-          <Route path="/tasks/:id" element={<TaskDetail />} />
-          <Route path="/settings" element={<Settings />} />
-        </Routes>
-      ) : (
-        <Login />
-      )}
+      <Routes>
+        <Route path="/auth/github/callback" element={<GithubCallback />} />
+        {user && <Route path="/" element={<Tasks />} />}
+        {user && <Route path="/tasks/:id" element={<TaskDetail />} />}
+        {user && <Route path="/settings" element={<Settings />} />}
+        <Route path="*" element={user ? <Navigate to="/" replace /> : <Login />} />
+      </Routes>
     </BrowserRouter>
   );
 }
