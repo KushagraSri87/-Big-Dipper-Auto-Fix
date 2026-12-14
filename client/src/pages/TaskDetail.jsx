@@ -316,7 +316,7 @@ export default function TaskDetail() {
               {!files && !filesError && (
                 <p className="dmuted small">{running ? "Available when the run finishes." : "Loading..."}</p>
               )}
-              {filesError && <p className="dmuted small">Workspace files are no longer available.</p>}
+              {filesError && <p className="dmuted small">{filesError}</p>}
               {files && files.files.map((f) => (
                 <button
                   key={f}
