@@ -3,9 +3,12 @@ const mongoose = require("mongoose");
 const connectionSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, unique: true },
-    login: String, // the GitHub username, shown in Settings
-    tokenEnc: { type: String, required: true, select: false }, // encrypted, never loaded unless asked for
-    expiresAt: Date,
+    githubId: String,
+    login: String, // shown in Settings
+    accessEnc: { type: String, select: false }, // encrypted, never loaded unless asked for
+    accessExpiresAt: Date,
+    refreshEnc: { type: String, select: false },
+    refreshExpiresAt: Date,
   },
   { timestamps: true }
 );
