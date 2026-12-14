@@ -119,17 +119,15 @@ async function getRepoInfo(token, repo, branch) {
 }
 
 async function listRepos(token) {
-  const data = await gh(
-    token,
-    "/user/repos?per_page=100&sort=pushed"
-  );
+  const data = await gh(token, "/user/repos?per_page=100&sort=pushed&affiliation=owner");
 
   return data
     .filter(
       (r) =>
         !r.fork &&
         !r.archived &&
-        !r.disabled
+        !r.disabled &&
+        (!r.permissions || r.permissions.push)
     )
     .map((r) => ({
       name: r.full_name,
