@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { api, auth }  from "./assets/api";
+import { api, auth } from "./api";
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
@@ -34,6 +34,7 @@ export function AuthProvider({ children }) {
     ready,
     login: (email, password) => signIn(() => api.login({ email, password })),
     register: (data) => signIn(() => api.register(data)),
+    setSession: (token, nextUser) => { auth.save(token); setUser(nextUser); },
     logout: () => { auth.clear(); setUser(null); },
   };
 
