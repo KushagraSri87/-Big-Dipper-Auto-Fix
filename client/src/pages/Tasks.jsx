@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../assets/api";
+import { api } from "../api";
 
 const RUNNING = ["queued", "retrieving", "testing", "editing", "fixing"];
 const FILTERS = [
@@ -46,9 +46,10 @@ export default function Tasks() {
     });
     api.githubStatus()
       .then((s) => {
-        const ok = Boolean(s.connected && !s.expired);
-        setGhConnected(ok);
-        if (ok) api.githubRepos().then(setRepos).catch(() => {});
+        if (!s.connected) return;
+        api.githubRepos()
+          .then((r) => { setRepos(r); setGhConnected(r.length > 0); })
+          .catch(() => {});
       })
       .catch(() => {});
     const t = setInterval(load, 3000);
