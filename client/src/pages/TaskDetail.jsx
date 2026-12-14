@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { DiffEditor, Editor } from "@monaco-editor/react";
-import { api } from "../assets/api";
+import { api } from "../api";
 
 const RUNNING = ["queued", "retrieving", "testing", "editing", "fixing"];
 
