@@ -60,7 +60,7 @@ function listFiles(root) {
 }
 
 async function workspaceOf(req, res) {
-  const task = await getTask(req.params.id);
+  const task = await getTask(req.params.id, req.user.id);
   if (!task) {
     res.status(404).json({ error: "Task not found" });
     return null;
