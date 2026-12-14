@@ -292,3 +292,10 @@ tbody tr:hover { background: #fafbfc; }
 .steps { margin: 10px 0 18px; padding-left: 20px; color: var(--muted); font-size: 13px; }
 .steps li { margin-bottom: 6px; }
 .nav-link { color: var(--ink); font-size: 13px; font-weight: 500; }
+.gh-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.divider { display: flex; align-items: center; gap: 12px; margin: 24px 0 4px; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.repo-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.repo-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font: 13px var(--mono); }
+.btn-like { display: inline-block; background: var(--ink); color: #fff; border-radius: 999px; padding: 8px 18px; font: 500 13px var(--sans); }
+.btn-like:hover { text-decoration: none; opacity: 0.88; }
