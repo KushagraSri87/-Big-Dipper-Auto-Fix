@@ -9,9 +9,10 @@ const mongoose = require("mongoose");
 const { createTwoFilesPatch } = require("diff");
 const { runAgent } = require("./agent.service");
 const github = require("./github.service");
+const ghApp = require("./github.app");
 const vault = require("./vault");
 const { createTask, setState, getTask, listTasks } = require("./task.store");
-const { getToken } = require("./connection.store");
+const { getAccessToken } = require("./connection.store");
 const { requireAuth } = require("./auth.middleware");
 const Task = require("./task.model");
 const User = require("./user.model");
@@ -26,7 +27,8 @@ const app = express();
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
 app.use(express.json({ limit: "100kb" }));
 
-// public: register and log in
+// public: sign in with GitHub, register and log in
+app.use("/api/auth/github", require("./github.auth.routes"));
 app.use("/api/auth", require("./auth.routes"));
 
 // everything below needs a signed-in user
@@ -76,11 +78,19 @@ app.post("/api/tasks", async (req, res) => {
     github.validateFilePath(file);
 
     if (source === "github") {
-      ghToken = await getToken(req.user.id);
+      ghToken = await getAccessToken(req.user.id);
       if (!ghToken) {
         return res.status(400).json({ error: "Connect your GitHub account in Settings first" });
       }
-      const info = await github.getRepoInfo(ghToken, repo, branch || undefined);
+      // only repositories the user chose when installing the app on GitHub
+      const installed = await ghApp.listInstalledRepos(ghToken);
+      const match = installed.find((r) => r.name.toLowerCase() === String(repo || "").toLowerCase());
+      if (!match) {
+        return res.status(400).json({
+          error: "AutoFix is not installed on this repository. Choose repositories in Settings first.",
+        });
+      }
+      const info = await github.getRepoInfo(ghToken, match.name, branch || undefined);
       extra = { source: "github", repo: info.repo, branch: info.branch, baseSha: info.baseSha };
     } else {
       if (typeof benchmark !== "string" || !benchmark) {
@@ -200,7 +210,7 @@ app.post("/api/tasks/:id/approve", async (req, res) => {
       if (!task.changed) {
         return res.status(400).json({ error: "The agent made no changes, so there is nothing to open a pull request for" });
       }
-      token = await getToken(req.user.id);
+      token = await getAccessToken(req.user.id);
       if (!token) {
         return res.status(400).json({ error: "GitHub is not connected. Connect it in Settings, then approve again." });
       }
@@ -372,15 +382,15 @@ async function start() {
   }
   await mongoose.connect(process.env.MONGODB_URI);
   console.log("MongoDB connected");
-  await User.init(); // builds the unique email index before anyone can register
+  await User.init(); // builds the unique email and GitHub id indexes before anyone can register
   await Connection.init(); // one GitHub connection per user
 
-  console.log("GitHub: each user connects their own token in Settings");
   console.log(
-    process.env.INVITE_SECRET
-      ? "Registration: invite code required"
-      : "Registration is closed (no INVITE_SECRET in .env)"
+    ghApp.isConfigured()
+      ? "GitHub sign-in: configured"
+      : "GitHub sign-in: not configured (set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_SLUG)"
   );
+
 
   // tasks that were mid-run when the server stopped can never finish
   await Task.updateMany(
