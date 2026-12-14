@@ -29,10 +29,12 @@ export const api = {
   register: (body) => request("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
   login: (body) => request("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
   me: () => request("/api/auth/me"),
+  githubStart: (body) => request("/api/auth/github/start", { method: "POST", body: JSON.stringify(body || {}) }),
+  githubCallback: (code, state) =>
+    request("/api/auth/github/callback", { method: "POST", body: JSON.stringify({ code, state }) }),
   benchmarks: () => request("/api/benchmarks"),
   githubStatus: () => request("/api/github/status"),
   githubRepos: () => request("/api/github/repos"),
-  githubConnect: (token) => request("/api/github/connect", { method: "POST", body: JSON.stringify({ token }) }),
   githubDisconnect: () => request("/api/github/connection", { method: "DELETE" }),
   tasks: () => request("/api/tasks"),
   task: (id) => request(`/api/tasks/${id}`),
